@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RTR Sulawesi Tenggara - Gallery Peta</title>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@2.6.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/shp-write@0.3.2/shpwrite.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #f0f2f5;
+      color: #333;
+    }
+
+    header {
+      background: #1a3a5c;
+      color: white;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    header h1 { font-size: 1.2rem; font-weight: 600; }
+    header span { font-size: 0.85rem; opacity: 0.75; }
+
+    .tabs {
+      display: flex;
+      padding: 20px 24px 0;
+      border-bottom: 2px solid #ddd;
+    }
+    .tab-btn {
+      padding: 10px 24px;
+      border: none;
+      background: #e2e8f0;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: #555;
+      border-radius: 8px 8px 0 0;
+      margin-right: 4px;
+      transition: background 0.2s, color 0.2s;
+    }
+    .tab-btn.active { background: #1a3a5c; color: white; }
+    .tab-btn:hover:not(.active) { background: #cbd5e1; }
+
+    .tab-panel { display: none; padding: 24px; }
+    .tab-panel.active { display: block; }
+
+    /* ---- Combined Tab ---- */
+    .combined-layout {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+    }
+    .combined-map-wrap {
+      flex: 1;
+      min-width: 0;
+      background: white;
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    }
+    .combined-map-wrap h2 {
+      font-size: 0.95rem;
+      margin-bottom: 10px;
+      color: #1a3a5c;
+    }
+    .hint-bar {
+      font-size: 0.78rem;
+      color: #888;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .hint-bar .dot {
+      width: 8px; height: 8px;
+      background: #e74c3c;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* clickable image container */
+    .map-click-wrap {
+      position: relative;
+      cursor: crosshair;
+      user-select: none;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #ddd;
+      min-height: 200px;
+      background: #f8f9fa;
+    }
+    .map-click-wrap img {
+      width: 100%;
+      display: block;
+    }
+    .map-click-wrap img.hidden { display: none; }
+
+    /* click pin overlay */
+    .click-pin {
+      position: absolute;
+      width: 16px; height: 16px;
+      margin-left: -8px; margin-top: -8px;
+      pointer-events: none;
+      display: none;
+    }
+    .click-pin::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: rgba(231, 76, 60, 0.9);
+      border: 2px solid white;
+      box-shadow: 0 0 0 2px rgba(231,76,60,0.4);
+      animation: ping 1s ease-out forwards;
+    }
+    @keyframes ping {
+      0%   { transform: scale(1); opacity: 1; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+
+    /* identify info panel */
+    .info-panel {
+      width: 300px;
+      flex-shrink: 0;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+      overflow: hidden;
+      min-height: 200px;
+    }
+    .info-panel-header {
+      background: #1a3a5c;
+      color: white;
+      padding: 10px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .info-panel-body {
+      padding: 14px;
+    }
+    .info-empty {
+      text-align: center;
+      color: #aaa;
+      font-size: 0.82rem;
+      padding: 40px 16px;
+      line-height: 1.6;
+    }
+    .info-empty .icon { font-size: 2rem; display: block; margin-bottom: 8px; }
+
+    .info-loading {
+      display: none;
+      text-align: center;
+      padding: 40px 16px;
+    }
+    .info-loading .spinner-ring {
+      margin: 0 auto 10px;
+    }
+    .info-loading span { font-size: 0.8rem; color: #888; }
+
+    .result-count {
+      font-size: 0.78rem;
+      color: #888;
+      margin-bottom: 12px;
+    }
+
+    .feature-card {
+      border: 1px solid #e8ecf0;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .feature-card-header {
+      background: #eef2f7;
+      padding: 7px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #1a3a5c;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .feature-layer-tag {
+      background: #1a3a5c;
+      color: white;
+      border-radius: 3px;
+      padding: 1px 6px;
+      font-size: 0.7rem;
+    }
+    .feature-fields { padding: 8px 10px; }
+    .field-row {
+      display: flex;
+      gap: 8px;
+      padding: 3px 0;
+      border-bottom: 1px solid #f5f5f5;
+      font-size: 0.78rem;
+    }
+    .field-row:last-child { border-bottom: none; }
+    .field-key {
+      color: #888;
+      width: 110px;
+      flex-shrink: 0;
+      font-weight: 500;
+    }
+    .field-val {
+      color: #333;
+      word-break: break-word;
+    }
+    .field-val.jenis-lindung {
+      color: #27ae60; font-weight: 600;
+    }
+    .field-val.jenis-budidaya {
+      color: #e67e22; font-weight: 600;
+    }
+
+    .no-result {
+      text-align: center;
+      color: #aaa;
+      font-size: 0.82rem;
+      padding: 24px;
+    }
+
+    /* ---- Download SHP ---- */
+    .btn-shp {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #27ae60;
+      color: white;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-shp:hover { background: #219150; }
+    .btn-shp:disabled { background: #a0c8b0; cursor: not-allowed; }
+    .btn-shp-all {
+      background: #1a3a5c;
+    }
+    .btn-shp-all:hover { background: #264d7a; }
+    .btn-shp-all:disabled { background: #8aaac4; cursor: not-allowed; }
+
+    .shp-progress {
+      font-size: 0.75rem;
+      color: #27ae60;
+      margin-left: 6px;
+      display: none;
+    }
+
+    /* ---- Gallery Tab ---- */
+    .gallery-controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .gallery-controls label { font-size: 0.875rem; color: #555; }
+    .gallery-controls select {
+      padding: 6px 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 0.875rem;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: white;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+    }
+    .card-header {
+      background: #1a3a5c;
+      color: white;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .layer-badge {
+      background: rgba(255,255,255,0.2);
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .card-title { font-size: 0.875rem; font-weight: 600; }
+
+    .card-body {
+      position: relative;
+      min-height: 180px;
+      background: #f8f9fa;
+    }
+    .card-body img { width: 100%; display: block; }
+    .card-body img.hidden { display: none; }
+
+    .spinner {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: #888;
+      font-size: 0.8rem;
+      background: #f8f9fa;
+    }
+    .spinner-ring {
+      width: 36px; height: 36px;
+      border: 3px solid #e0e0e0;
+      border-top-color: #1a3a5c;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-state {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: #c0392b;
+      font-size: 0.8rem;
+      text-align: center;
+      padding: 12px;
+      background: #f8f9fa;
+    }
+    .error-state .icon { font-size: 1.8rem; }
+
+    .card-footer {
+      padding: 8px 14px;
+      font-size: 0.75rem;
+      color: #888;
+      border-top: 1px solid #f0f0f0;
+    }
+    .btn-reload {
+      background: #1a3a5c;
+      color: white;
+      border: none;
+      padding: 5px 12px;
+      border-radius: 5px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+    .btn-reload:hover { background: #264d7a; }
+
+    .status-bar { font-size: 0.85rem; color: #555; }
+    .status-bar b { color: #1a3a5c; }
+
+    /* Identify popup for gallery cards */
+    .identify-popup {
+      position: fixed;
+      top: 0; right: -380px;
+      width: 360px;
+      height: 100vh;
+      background: white;
+      box-shadow: -4px 0 20px rgba(0,0,0,0.15);
+      z-index: 1000;
+      transition: right 0.3s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .identify-popup.open { right: 0; }
+    .popup-header {
+      background: #1a3a5c;
+      color: white;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .popup-header h3 { font-size: 0.95rem; }
+    .popup-close {
+      background: none;
+      border: none;
+      color: white;
+      font-size: 1.3rem;
+      cursor: pointer;
+      line-height: 1;
+      padding: 0 4px;
+      opacity: 0.8;
+    }
+    .popup-close:hover { opacity: 1; }
+    .popup-scroll {
+      overflow-y: auto;
+      flex: 1;
+      padding: 14px;
+    }
+
+    @media (max-width: 700px) {
+      .combined-layout { flex-direction: column; }
+      .info-panel { width: 100%; }
+      .identify-popup { width: 100%; right: -100%; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>RTR Sulawesi Tenggara — Gallery Peta</h1>
+    <span>MapServer: _7400_SULAWESI_TENGGARA_PR_PERDA &nbsp;|&nbsp; 16 Layer Kabupaten/Kota</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab('combined', this)">Semua Layer</button>
+  <button class="tab-btn" onclick="switchTab('gallery', this)">Per Kabupaten/Kota</button>
+</div>
+
+<!-- TAB 1: Semua Layer -->
+<div id="tab-combined" class="tab-panel active">
+  <div class="combined-layout">
+
+    <!-- Map -->
+    <div class="combined-map-wrap">
+      <h2>Peta Tata Ruang — Seluruh Wilayah Sulawesi Tenggara</h2>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap;">
+        <div class="hint-bar" style="margin:0;">
+          <span class="dot"></span>
+          Klik pada area peta untuk melihat informasi wilayah
+        </div>
+        <button class="btn-shp btn-shp-all" id="btn-dl-all" onclick="downloadAllShp()">
+          &#8595; Download Semua SHP
+        </button>
+        <span class="shp-progress" id="progress-all"></span>
+      </div>
+      <div class="map-click-wrap" id="combined-wrap">
+        <div class="spinner" id="combined-spinner">
+          <div class="spinner-ring"></div>
+          <span>Memuat peta...</span>
+        </div>
+        <div class="error-state" id="combined-error" style="display:none;">
+          <div class="icon">⚠</div>
+          <span>Gagal memuat peta</span>
+          <button class="btn-reload" onclick="loadCombined()">Muat Ulang</button>
+        </div>
+        <img id="combined-img" class="hidden" alt="Peta RTR Sulawesi Tenggara">
+        <div class="click-pin" id="combined-pin"></div>
+      </div>
+    </div>
+
+    <!-- Info Panel -->
+    <div class="info-panel">
+      <div class="info-panel-header">
+        <span>Informasi Wilayah</span>
+        <span id="info-coord" style="font-size:0.7rem;opacity:0.7;font-weight:400;"></span>
+      </div>
+      <div class="info-panel-body" id="info-panel-body">
+        <div class="info-loading" id="info-loading">
+          <div class="spinner-ring"></div>
+          <span>Mengambil data...</span>
+        </div>
+        <div id="info-content">
+          <div class="info-empty">
+            <span class="icon">🗺</span>
+            Klik pada peta untuk menampilkan informasi zona tata ruang di area tersebut
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- TAB 2: Per Kabupaten/Kota -->
+<div id="tab-gallery" class="tab-panel">
+  <div class="gallery-controls">
+    <div>
+      <label>Ukuran gambar: </label>
+      <select id="size-select" onchange="rebuildGallery()">
+        <option value="400,280">Kecil (400×280)</option>
+        <option value="550,380" selected>Sedang (550×380)</option>
+        <option value="764,464">Besar (764×464)</option>
+      </select>
+    </div>
+    <div class="status-bar" id="gallery-status">Memuat <b>0</b> / <b>16</b> layer...</div>
+    <div class="hint-bar" style="margin:0;">
+      <span class="dot"></span> Klik gambar untuk melihat informasi area
+    </div>
+  </div>
+  <div class="gallery-grid" id="gallery-grid"></div>
+</div>
+
+<!-- Slide-in popup for gallery card clicks -->
+<div class="identify-popup" id="identify-popup">
+  <div class="popup-header">
+    <h3 id="popup-title">Informasi Wilayah</h3>
+    <button class="popup-close" onclick="closePopup()">✕</button>
+  </div>
+  <div class="popup-scroll" id="popup-body">
+    <div class="info-loading" id="popup-loading" style="display:none;">
+      <div class="spinner-ring"></div>
+      <span>Mengambil data...</span>
+    </div>
+    <div id="popup-content"></div>
+  </div>
+</div>
+
+<script>
+  const PROXY = "https://gistaru.atrbpn.go.id/proxy_rtronline/run.ashx?";
+  const MAPSERVER = "https://gistaru.atrbpn.go.id/arcgis/rest/services/" +
+    "037_RTR_KABUPATEN_KOTA_PROVINSI_SULAWESI_TENGGARA/" +
+    "_7400_SULAWESI_TENGGARA_PR_PERDA/MapServer";
+
+  // Full extent Sulawesi Tenggara, Web Mercator (WKID 102100)
+  const BBOX_PARTS = { minX: 13452500, minY: -695000, maxX: 13887000, maxY: -300500 };
+  const BBOX = `${BBOX_PARTS.minX},${BBOX_PARTS.minY},${BBOX_PARTS.maxX},${BBOX_PARTS.maxY}`;
+
+  // Coded values for JNSRPR field
+  const JNSRPR_CODES = {
+    31000000: "Kawasan Lindung",
+    32000000: "Kawasan Budi Daya",
+  };
+
+  // Field labels untuk ditampilkan
+  const FIELD_LABELS = {
+    OBJECTID: "Object ID",
+    NAMOBJ:   "Nama Objek",
+    JNSRPR:   "Jenis Rencana Pola Ruang",
+    WADMPR:   "Wilayah Provinsi",
+    WADMKK:   "Wilayah Kabupaten/Kota",
+    KDPROV:   "Kode Provinsi",
+    KDKAB:    "Kode Kabupaten",
+    LUAS:     "Luas (ha)",
+    KETERANGAN: "Keterangan",
+    Shape_Area: "Luas Shape",
+    Shape_Length: "Panjang Shape",
+  };
+
+  // Fields to hide
+  const HIDDEN_FIELDS = new Set(["Shape", "Shape_Length", "Shape_Area"]);
+
+  const LAYERS = [
+    { id: 0,  name: "Kabupaten Kolaka" },
+    { id: 1,  name: "Kabupaten Konawe" },
+    { id: 2,  name: "Kabupaten Muna" },
+    { id: 3,  name: "Kabupaten Buton" },
+    { id: 4,  name: "Kabupaten Konawe Selatan" },
+    { id: 5,  name: "Kabupaten Bombana" },
+    { id: 6,  name: "Kabupaten Wakatobi" },
+    { id: 7,  name: "Kabupaten Kolaka Utara" },
+    { id: 8,  name: "Kabupaten Konawe Utara" },
+    { id: 9,  name: "Kabupaten Buton Utara" },
+    { id: 10, name: "Kabupaten Kolaka Timur" },
+    { id: 11, name: "Kabupaten Konawe Kepulauan" },
+    { id: 12, name: "Kabupaten Muna Barat" },
+    { id: 13, name: "Kabupaten Buton Tengah" },
+    { id: 14, name: "Kota Kendari" },
+    { id: 15, name: "Kota Bau Bau" },
+  ];
+
+  // ---- URL builders ----
+  function buildExportUrl(layerId, size) {
+    let arcgisUrl = `${MAPSERVER}/export?dpi=96&transparent=true&format=png8` +
+      `&bbox=${BBOX}&bboxSR=102100&imageSR=102100&size=${size}&f=image`;
+    if (layerId !== null) arcgisUrl += `&layers=show:${layerId}`;
+    return PROXY + encodeURIComponent(arcgisUrl);
+  }
+
+  function buildIdentifyUrl(mapX, mapY, imgW, imgH, layerOpt) {
+    // layerOpt: "all" atau "top:0" / "top:1" etc.
+    const arcgisUrl = `${MAPSERVER}/identify` +
+      `?geometry=${mapX},${mapY}` +
+      `&geometryType=esriGeometryPoint` +
+      `&sr=102100` +
+      `&layers=${layerOpt}` +
+      `&tolerance=5` +
+      `&mapExtent=${BBOX}` +
+      `&imageDisplay=${imgW},${imgH},96` +
+      `&returnGeometry=false` +
+      `&f=json`;
+    return PROXY + encodeURIComponent(arcgisUrl);
+  }
+
+  // ---- Pixel → Map coords ----
+  function pixelToMap(px, py, imgW, imgH) {
+    const { minX, minY, maxX, maxY } = BBOX_PARTS;
+    const mapX = minX + (px / imgW) * (maxX - minX);
+    const mapY = maxY - (py / imgH) * (maxY - minY);
+    return { mapX, mapY };
+  }
+
+  // ---- Render identify results ----
+  function renderResults(results, container) {
+    if (!results || results.length === 0) {
+      container.innerHTML = '<div class="no-result">Tidak ada data pada area yang diklik.<br>Coba klik pada area polygon.</div>';
+      return;
+    }
+
+    container.innerHTML = `<div class="result-count">${results.length} fitur ditemukan</div>`;
+
+    results.forEach(r => {
+      const attrs = r.attributes || {};
+      const layerName = r.layerName || `Layer ${r.layerId}`;
+
+      let fieldsHtml = '';
+      for (const [key, val] of Object.entries(attrs)) {
+        if (HIDDEN_FIELDS.has(key)) continue;
+        if (val === null || val === '' || val === undefined) continue;
+
+        const label = FIELD_LABELS[key] || key;
+        let displayVal = val;
+        let cls = '';
+
+        // Decode JNSRPR coded value
+        if (key === 'JNSRPR') {
+          displayVal = JNSRPR_CODES[val] || val;
+          cls = val === 31000000 ? 'jenis-lindung' : (val === 32000000 ? 'jenis-budidaya' : '');
+        }
+
+        fieldsHtml += `
+          <div class="field-row">
+            <span class="field-key">${label}</span>
+            <span class="field-val ${cls}">${displayVal}</span>
+          </div>`;
+      }
+
+      if (!fieldsHtml) fieldsHtml = '<div class="field-row"><span class="field-val" style="color:#aaa">Tidak ada atribut</span></div>';
+
+      container.innerHTML += `
+        <div class="feature-card">
+          <div class="feature-card-header">
+            <span class="feature-layer-tag">Layer ${r.layerId}</span>
+            ${layerName}
+          </div>
+          <div class="feature-fields">${fieldsHtml}</div>
+        </div>`;
+    });
+  }
+
+  // ---- Tab switching ----
+  function switchTab(name, btn) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    btn.classList.add('active');
+  }
+
+  // ---- Tab 1: Combined map + identify ----
+  function loadCombined() {
+    const img      = document.getElementById('combined-img');
+    const spinner  = document.getElementById('combined-spinner');
+    const errEl    = document.getElementById('combined-error');
+
+    img.classList.add('hidden');
+    spinner.style.display = 'flex';
+    errEl.style.display = 'none';
+
+    const url = buildExportUrl(null, "900,560");
+    img.onload = () => {
+      spinner.style.display = 'none';
+      img.classList.remove('hidden');
+    };
+    img.onerror = () => {
+      spinner.style.display = 'none';
+      errEl.style.display = 'flex';
+    };
+    img.src = url;
+  }
+
+  document.getElementById('combined-wrap').addEventListener('click', async function(e) {
+    const img = document.getElementById('combined-img');
+    if (img.classList.contains('hidden')) return;
+
+    const rect = img.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const imgW = rect.width;
+    const imgH = rect.height;
+
+    // Move pin
+    const pin = document.getElementById('combined-pin');
+    pin.style.left = px + 'px';
+    pin.style.top  = py + 'px';
+    pin.style.display = 'block';
+    // Restart animation
+    pin.style.animation = 'none';
+    pin.offsetHeight; // reflow
+    pin.style.animation = '';
+
+    const { mapX, mapY } = pixelToMap(px, py, imgW, imgH);
+
+    // Show coord
+    document.getElementById('info-coord').textContent =
+      `${mapX.toFixed(0)}, ${mapY.toFixed(0)}`;
+
+    // Show loading
+    const loading = document.getElementById('info-loading');
+    const content = document.getElementById('info-content');
+    loading.style.display = 'block';
+    content.innerHTML = '';
+
+    try {
+      const url = buildIdentifyUrl(mapX, mapY, Math.round(imgW), Math.round(imgH), 'all');
+      const res = await fetch(url);
+      const json = await res.json();
+      loading.style.display = 'none';
+      renderResults(json.results, content);
+    } catch (err) {
+      loading.style.display = 'none';
+      content.innerHTML = `<div class="no-result" style="color:#c0392b">Gagal mengambil data.<br>${err.message}</div>`;
+    }
+  });
+
+  // ---- Tab 2: Gallery ----
+  let loadedCount = 0;
+
+  function rebuildGallery() {
+    const grid = document.getElementById('gallery-grid');
+    grid.innerHTML = '';
+    loadedCount = 0;
+    updateStatus();
+    const size = document.getElementById('size-select').value;
+    LAYERS.forEach(layer => {
+      grid.appendChild(buildCard(layer, size));
+      loadCardImage(layer.id, size);
+    });
+  }
+
+  function buildCard(layer, size) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.id = `card-${layer.id}`;
+    card.innerHTML = `
+      <div class="card-header">
+        <span class="layer-badge">#${layer.id}</span>
+        <span class="card-title">${layer.name}</span>
+      </div>
+      <div class="card-body map-click-wrap" id="body-${layer.id}" style="cursor:crosshair;">
+        <div class="spinner" id="spinner-${layer.id}">
+          <div class="spinner-ring"></div>
+          <span>Memuat...</span>
+        </div>
+        <div class="error-state" id="err-${layer.id}">
+          <div class="icon">⚠</div>
+          <span>Gagal memuat gambar</span>
+          <button class="btn-reload" onclick="reloadCard(${layer.id}, '${size}')">Muat Ulang</button>
+        </div>
+        <img id="img-${layer.id}" class="hidden" alt="${layer.name}">
+        <div class="click-pin" id="pin-${layer.id}"></div>
+      </div>
+      <div class="card-footer" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span>Layer ID: ${layer.id} &nbsp;|&nbsp; Klik gambar untuk info area</span>
+        <button class="btn-shp" id="btn-shp-${layer.id}" onclick="downloadLayerShp(${layer.id}, '${layer.name}', this)">
+          &#8595; SHP
+        </button>
+      </div>
+    `;
+
+    // Click handler for this card
+    card.querySelector(`#body-${layer.id}`).addEventListener('click', async function(e) {
+      const img = document.getElementById(`img-${layer.id}`);
+      if (img.classList.contains('hidden')) return;
+
+      const rect = img.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const imgW = rect.width;
+      const imgH = rect.height;
+
+      // Pin
+      const pin = document.getElementById(`pin-${layer.id}`);
+      pin.style.left = px + 'px';
+      pin.style.top  = py + 'px';
+      pin.style.display = 'block';
+      pin.style.animation = 'none';
+      pin.offsetHeight;
+      pin.style.animation = '';
+
+      const { mapX, mapY } = pixelToMap(px, py, imgW, imgH);
+
+      // Open popup
+      document.getElementById('popup-title').textContent = layer.name;
+      const popup = document.getElementById('identify-popup');
+      const pLoading = document.getElementById('popup-loading');
+      const pContent = document.getElementById('popup-content');
+      popup.classList.add('open');
+      pLoading.style.display = 'block';
+      pContent.innerHTML = '';
+
+      try {
+        const url = buildIdentifyUrl(mapX, mapY, Math.round(imgW), Math.round(imgH), `top:${layer.id}`);
+        const res = await fetch(url);
+        const json = await res.json();
+        pLoading.style.display = 'none';
+        renderResults(json.results, pContent);
+      } catch (err) {
+        pLoading.style.display = 'none';
+        pContent.innerHTML = `<div class="no-result" style="color:#c0392b">Gagal mengambil data.<br>${err.message}</div>`;
+      }
+    });
+
+    return card;
+  }
+
+  function closePopup() {
+    document.getElementById('identify-popup').classList.remove('open');
+  }
+
+  function loadCardImage(id, size) {
+    const img     = document.getElementById(`img-${id}`);
+    const spinner = document.getElementById(`spinner-${id}`);
+    const errEl   = document.getElementById(`err-${id}`);
+
+    img.classList.add('hidden');
+    spinner.style.display = 'flex';
+    errEl.style.display = 'none';
+
+    img.onload = () => {
+      spinner.style.display = 'none';
+      img.classList.remove('hidden');
+      loadedCount++;
+      updateStatus();
+    };
+    img.onerror = () => {
+      spinner.style.display = 'none';
+      errEl.style.display = 'flex';
+      loadedCount++;
+      updateStatus();
+    };
+    img.src = buildExportUrl(id, size);
+  }
+
+  function reloadCard(id, size) {
+    loadedCount = Math.max(0, loadedCount - 1);
+    loadCardImage(id, size);
+  }
+
+  function updateStatus() {
+    document.getElementById('gallery-status').innerHTML =
+      `Dimuat: <b>${loadedCount}</b> / <b>${LAYERS.length}</b> layer`;
+  }
+
+  // ---- SHP Download ----
+
+  // Konversi geometry Esri JSON → GeoJSON (server pakai f=json bukan f=geojson)
+  function esriGeomToGeoJSON(geom) {
+    if (!geom) return null;
+    if (geom.rings)  return { type: 'Polygon',          coordinates: geom.rings };
+    if (geom.paths)  return { type: 'MultiLineString',  coordinates: geom.paths };
+    if (geom.x !== undefined) return { type: 'Point',  coordinates: [geom.x, geom.y] };
+    return null;
+  }
+
+  // Ambil semua fitur satu layer pakai f=json (lebih reliable dari f=geojson)
+  async function fetchLayerGeojson(layerId) {
+    let allFeatures = [];
+    let offset = 0;
+    const limit = 1000;
+
+    while (true) {
+      const arcgisUrl = `${MAPSERVER}/${layerId}/query` +
+        `?where=1%3D1&outFields=*&returnGeometry=true&outSR=4326` +
+        `&resultOffset=${offset}&resultRecordCount=${limit}&f=json`;
+      const url = PROXY + encodeURIComponent(arcgisUrl);
+
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (json.error) throw new Error(json.error.message || 'Query error');
+
+      const page = (json.features || [])
+        .map(f => ({
+          type: 'Feature',
+          geometry: esriGeomToGeoJSON(f.geometry),
+          properties: f.attributes || {}
+        }))
+        .filter(f => f.geometry !== null);
+
+      allFeatures = allFeatures.concat(page);
+      if ((json.features || []).length < limit) break;
+      offset += limit;
+    }
+
+    return { type: 'FeatureCollection', features: allFeatures };
+  }
+
+  // shpwrite.zip di v0.3.2 adalah SYNCHRONOUS — langsung return base64, bukan callback
+  function geojsonToShpZipB64(geojson, safeName) {
+    return shpwrite.zip(geojson, {
+      types: { polygon: safeName, point: safeName, line: safeName }
+    });
+  }
+
+  function triggerZipDownload(b64content, filename) {
+    const a = document.createElement('a');
+    a.href = 'data:application/zip;base64,' + b64content;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  async function downloadLayerShp(layerId, layerName, btn) {
+    btn.disabled = true;
+    const origText = btn.innerHTML;
+    btn.innerHTML = '&#8987; Memuat...';
+
+    try {
+      const geojson = await fetchLayerGeojson(layerId);
+
+      if (!geojson.features.length) {
+        alert(`Layer "${layerName}" tidak memiliki fitur geometri.`);
+        return;
+      }
+
+      const safeName = layerName.replace(/[^a-z0-9]/gi, '_');
+      const b64 = geojsonToShpZipB64(geojson, safeName);
+      triggerZipDownload(b64, safeName + '.zip');
+
+    } catch (err) {
+      alert(`Gagal mengunduh SHP untuk "${layerName}":\n${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = origText;
+    }
+  }
+
+  async function downloadAllShp() {
+    const btn = document.getElementById('btn-dl-all');
+    const prog = document.getElementById('progress-all');
+    btn.disabled = true;
+    prog.style.display = 'inline';
+
+    const masterZip = new JSZip();
+    let done = 0;
+
+    for (const layer of LAYERS) {
+      prog.textContent = `${layer.name} (${done + 1}/${LAYERS.length})...`;
+      try {
+        const geojson = await fetchLayerGeojson(layer.id);
+        if (!geojson.features.length) { done++; continue; }
+
+        const safeName = layer.name.replace(/[^a-z0-9]/gi, '_');
+
+        // shpwrite.zip SYNCHRONOUS — langsung return base64 string
+        const zipB64 = geojsonToShpZipB64(geojson, safeName);
+
+        // Bongkar inner zip dan masukkan ke master zip (JSZip 2.x API: synchronous)
+        const innerZip = new JSZip(zipB64, { base64: true });
+        for (const path in innerZip.files) {
+          const file = innerZip.files[path];
+          if (!file.dir) {
+            masterZip.file(path, file.asUint8Array());
+          }
+        }
+
+      } catch (e) {
+        console.warn(`Skip layer ${layer.id}:`, e.message);
+      }
+      done++;
+    }
+
+    prog.textContent = 'Membuat file ZIP...';
+    const content = masterZip.generate({ type: 'blob' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(content);
+    a.download = 'RTR_Sulawesi_Tenggara_SHP.zip';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+
+    prog.textContent = 'Selesai!';
+    btn.disabled = false;
+    setTimeout(() => { prog.style.display = 'none'; }, 3000);
+  }
+
+  // Init
+  loadCombined();
+  rebuildGallery();
+</script>
+</body>
+</html>

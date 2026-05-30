@@ -1,0 +1,28 @@
+# Build artifacts
+build/
+dist/
+*.spec.bak
+
+# Output directories (large generated data)
+Output/
+output_shp/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+venv/
+.venv/
+env/
+.env
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude local settings
+.claude/settings.local.json
